@@ -168,8 +168,10 @@
         <span style="font-size:13px;color:var(--text-secondary);">🏠 房间号：</span>
         <span class="room-tag" id="roomTag">123</span>
         <button class="btn-sm green" onclick="copyRoomId()" id="copyRoomBtn">📋 复制房间号</button>
-        <button class="btn-sm orange" onclick="exportData()">📤 导出数据</button>
-        <button class="btn-sm outline" onclick="importData()">📥 导入数据</button>
+        <button class="btn-sm orange" onclick="exportData()">📤 导出</button>
+        <button class="btn-sm outline" onclick="importData()">📥 导入</button>
+        <button class="btn-sm primary" onclick="cloudSync()" id="cloudSyncBtn">☁️ 一键同步</button>
+        <button class="btn-sm outline" onclick="showCloudSettings()" style="font-size:12px;" title="设置Gitee令牌">⚙️</button>
         <div class="room-input" style="margin-left:auto;">
             <input type="text" id="joinInput" placeholder="输入房间号切换/加入">
             <button class="btn-sm primary" onclick="switchRoom()">切换</button>
@@ -392,6 +394,138 @@
             input.click();
         }
 
+        // ==================== 云同步 (Gitee API) ====================
+        const CLOUD_TOKEN_KEY = 'expense_cloud_token';
+        const GITEE_OWNER = 'yinjianq';
+        const GITEE_REPO = 'jizhang';
+
+        function getToken() { return localStorage.getItem(CLOUD_TOKEN_KEY) || ''; }
+
+        function showCloudSettings() {
+            const token = getToken();
+            const msg = token
+                ? '当前令牌: ' + token.slice(0,8) + '...\n\n输入新的覆盖，点取消保留现有。\n\n创建令牌👉 https://gitee.com/profile/personal_access_tokens'
+                : '首次使用需设置Gitee令牌\n\n创建👉 https://gitee.com/profile/personal_access_tokens\n勾选 projects 权限，生成后粘贴到下面：';
+            const newToken = prompt(msg, '');
+            if (newToken !== null && newToken.trim()) {
+                localStorage.setItem(CLOUD_TOKEN_KEY, newToken.trim());
+                alert('✅ 令牌已保存！现在可以一键同步了。');
+            }
+        }
+
+        async function cloudSync() {
+            const token = getToken();
+            if (!token) { showCloudSettings(); return; }
+
+            const btn = document.getElementById('cloudSyncBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ 同步中...';
+            const status = document.getElementById('syncStatus');
+
+            try {
+                const filePath = `expense-data-${currentRoom}.json`;
+                const apiBase = `https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/contents/${filePath}`;
+
+                // 1. 拉取云端数据
+                const getResp = await fetch(`${apiBase}?access_token=${token}&t=${Date.now()}`);
+                let cloudData = [];
+                let cloudSha = null;
+                if (getResp.ok) {
+                    const info = await getResp.json();
+                    cloudSha = info.sha;
+                    const decoded = decodeURIComponent(escape(atob(info.content)));
+                    cloudData = JSON.parse(decoded);
+                }
+
+                // 2. 合并数据（双向合并，以ID去重，保留两者数据）
+                const localData = loadData(currentRoom);
+                const merged = [...cloudData];
+                const mergedIds = new Set(merged.map(r => r.id));
+
+                let newFromLocal = 0;
+                localData.forEach(r => {
+                    if (!mergedIds.has(r.id)) {
+                        merged.push(r);
+                        mergedIds.add(r.id);
+                        newFromLocal++;
+                    }
+                });
+
+                const newFromCloud = merged.length - cloudData.length;
+                const statusMsg = newFromCloud > 0 && newFromLocal > 0
+                    ? `双向合并：云端${newFromCloud}条 + 本地${newFromLocal}条`
+                    : newFromCloud > 0
+                    ? `从云端拉取 ${newFromCloud} 条`
+                    : newFromLocal > 0
+                    ? `上传本地 ${newFromLocal} 条到云端`
+                    : '数据已是最新';
+
+                if (newFromLocal > 0 || cloudData.length === 0) {
+                    // 3. 上传合并后的数据到云端
+                    const content = btoa(unescape(encodeURIComponent(JSON.stringify(merged))));
+                    const body = {
+                        access_token: token,
+                        content: content,
+                        message: `同步房间「${currentRoom}」(${merged.length}条记录)`
+                    };
+                    if (cloudSha) body.sha = cloudSha;
+
+                    const putResp = await fetch(`${apiBase}`, {
+                        method: cloudSha ? 'PUT' : 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+
+                    if (!putResp.ok) throw new Error('上传失败: ' + putResp.status);
+                }
+
+                // 4. 更新本地数据
+                cachedData = merged;
+                saveData(currentRoom, merged);
+                updateRoomUI();
+                renderAll();
+
+                status.textContent = '☁️ ' + statusMsg + ' | 共 ' + merged.length + ' 条记录';
+            } catch (e) {
+                status.textContent = '❌ 同步失败: ' + (e.message || '网络错误，请重试');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '☁️ 一键同步';
+            }
+        }
+
+        // 页面加载时自动拉取云端数据（静默）
+        async function autoCloudLoad() {
+            const token = getToken();
+            if (!token) return;
+            try {
+                const filePath = `expense-data-${currentRoom}.json`;
+                const apiBase = `https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/contents/${filePath}`;
+                const resp = await fetch(`${apiBase}?access_token=${token}&t=${Date.now()}`);
+                if (!resp.ok) return;
+                const info = await resp.json();
+                const decoded = decodeURIComponent(escape(atob(info.content)));
+                const cloudData = JSON.parse(decoded);
+                const localData = loadData(currentRoom);
+                const localIds = new Set(localData.map(r => r.id));
+                let newCount = 0;
+                const merged = [...localData];
+                cloudData.forEach(r => {
+                    if (!localIds.has(r.id)) {
+                        merged.push(r);
+                        localIds.add(r.id);
+                        newCount++;
+                    }
+                });
+                if (newCount > 0) {
+                    cachedData = merged;
+                    saveData(currentRoom, merged);
+                    renderAll();
+                    document.getElementById('syncStatus').textContent = `☁️ 自动拉取云端 ${newCount} 条新记录 | 共 ${merged.length} 条`;
+                }
+            } catch(e) { /* 静默失败 */ }
+        }
+
         // ==================== 数据操作 ====================
         function addRecord(record) {
             cachedData.push(record);
@@ -424,6 +558,8 @@
             updateRoomUI();
             renderAll();
             document.getElementById('syncStatus').textContent = '💾 房间「' + currentRoom + '」，数据自动保存';
+            // 静默拉取云端数据
+            autoCloudLoad();
         });
 
         // ==================== 表单处理 ====================
