@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>共享记账系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --primary: #4f6ef7; --primary-light: #eef1fe; --danger: #f56c6c;
+            --success: #67c23a; --warning: #e6a23c; --bg: #f5f7fa;
+            --card-bg: #ffffff; --text: #303133; --text-secondary: #909399;
+            --border: #e4e7ed; --shadow: 0 2px 12px rgba(0,0,0,0.08);
+            --radius: 12px; --radius-sm: 8px;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: var(--bg); color: var(--text); min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, #4f6ef7, #6c8df7);
+            color: #fff; padding: 16px 0;
+            box-shadow: 0 4px 20px rgba(79,110,247,0.3);
+            position: sticky; top: 0; z-index: 100;
+        }
+        .header-inner {
+            max-width: 1200px; margin: 0 auto; padding: 0 24px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .header h1 { font-size: 22px; font-weight: 700; }
+        .header-total { font-size: 13px; opacity: 0.9; }
+        .header-total .amount { font-size: 26px; font-weight: 700; display: block; }
+        .container {
+            max-width: 1200px; margin: 0 auto; padding: 24px;
+            display: grid; grid-template-columns: 380px 1fr; gap: 24px;
+        }
+        @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+
+        /* Room Bar */
+        .room-bar {
+            max-width: 1200px; margin: 0 auto; padding: 12px 24px 0;
+            display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+        }
+        .room-tag {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 16px; border-radius: 20px;
+            font-size: 13px; font-weight: 600;
+            background: #e8f5e9; color: #2e7d32;
+        }
+        .room-input {
+            display: flex; gap: 6px; align-items: center;
+        }
+        .room-input input {
+            padding: 6px 10px; border: 1.5px solid var(--border);
+            border-radius: var(--radius-sm); font-size: 13px;
+            width: 180px; font-family: inherit; outline: none;
+        }
+        .room-input input:focus { border-color: var(--primary); }
+        .btn-sm {
+            padding: 6px 14px; border: none; border-radius: 6px;
+            cursor: pointer; font-size: 12px; font-family: inherit; font-weight: 500;
+            transition: all 0.2s;
+        }
+        .btn-sm.primary { background: var(--primary); color: #fff; }
+        .btn-sm.primary:hover { background: #3d5ce5; }
+        .btn-sm.outline { background: #fff; border: 1.5px solid var(--border); color: var(--text); }
+        .btn-sm.outline:hover { border-color: var(--primary); color: var(--primary); }
+        .btn-sm.green { background: #e8f5e9; color: #2e7d32; }
+        .btn-sm.green:hover { background: #c8e6c9; }
+        .btn-sm.orange { background: #fff3e0; color: #e65100; }
+        .btn-sm.orange:hover { background: #ffe0b2; }
+
+        .card {
+            background: var(--card-bg); border-radius: var(--radius);
+            padding: 24px; box-shadow: var(--shadow);
+        }
+        .card-title {
+            font-size: 18px; font-weight: 600; margin-bottom: 20px;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .card-title::before {
+            content: ''; display: inline-block; width: 4px; height: 18px;
+            background: var(--primary); border-radius: 2px;
+        }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%; padding: 10px 14px; border: 1.5px solid var(--border);
+            border-radius: var(--radius-sm); font-size: 14px; font-family: inherit;
+            transition: border-color 0.2s; outline: none; background: #fafafa;
+        }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+            border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,110,247,0.1); background: #fff;
+        }
+        .form-group textarea { resize: vertical; min-height: 60px; }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 10px 20px; border: none; border-radius: var(--radius-sm);
+            font-size: 14px; font-weight: 500; cursor: pointer;
+            transition: all 0.2s; font-family: inherit;
+        }
+        .btn-primary { background: var(--primary); color: #fff; width: 100%; padding: 12px; font-size: 15px; font-weight: 600; }
+        .btn-primary:hover { background: #3d5ce5; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(79,110,247,0.4); }
+        .btn-danger { background: #fef0f0; color: var(--danger); }
+        .btn-danger:hover { background: #fde2e2; }
+        .btn-outline { background: #fff; border: 1.5px solid var(--border); color: var(--text); }
+        .btn-outline:hover, .btn-outline.active { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+        .tab-group { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+        .record-list { max-height: 500px; overflow-y: auto; }
+        .record-list::-webkit-scrollbar { width: 4px; }
+        .record-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        .record-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 14px 16px; border-radius: var(--radius-sm); margin-bottom: 8px;
+            background: #fafafa; transition: background 0.2s; gap: 12px;
+        }
+        .record-item:hover { background: #f0f2f5; }
+        .record-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+        .record-category {
+            width: 36px; height: 36px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px; flex-shrink: 0;
+        }
+        .record-info { min-width: 0; }
+        .record-info .desc { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .record-info .meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+        .record-amount { font-weight: 700; font-size: 16px; color: var(--danger); white-space: nowrap; }
+        .record-actions { display: flex; gap: 4px; }
+        .no-data { text-align: center; padding: 40px 20px; color: var(--text-secondary); }
+        .no-data .icon { font-size: 48px; display: block; margin-bottom: 8px; }
+        .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+        .stat-card {
+            background: linear-gradient(135deg, #f8f9ff, #eef1fe);
+            padding: 16px; border-radius: var(--radius-sm); text-align: center;
+        }
+        .stat-card .label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+        .stat-card .value { font-size: 20px; font-weight: 700; color: var(--primary); }
+        .chart-wrapper { position: relative; height: 320px; }
+        .chart-wrapper canvas { width: 100% !important; }
+        .sync-status {
+            font-size: 12px; color: var(--text-secondary); text-align: center; margin-top: 10px;
+        }
+        .cat-餐饮 { background: #fff0f0; } .cat-交通 { background: #f0f4ff; }
+        .cat-购物 { background: #fff8f0; } .cat-住房 { background: #f0fdf4; }
+        .cat-娱乐 { background: #fdf0ff; } .cat-医疗 { background: #f0fdfa; }
+        .cat-教育 { background: #fdfbf0; } .cat-其他 { background: #f5f5f5; }
+        .tip-box {
+            background: #f0f7ff; border: 1.5px solid #b3d8ff; border-radius: 8px;
+            padding: 12px 16px; font-size: 12px; color: #409eff; line-height: 1.6;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-inner">
+            <div><h1>💰 共享记账</h1></div>
+            <div class="header-total">
+                本月支出
+                <span class="amount" id="monthTotal">¥0.00</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Room Info -->
+    <div class="room-bar">
+        <span style="font-size:13px;color:var(--text-secondary);">🏠 房间号：</span>
+        <span class="room-tag" id="roomTag">123</span>
+        <button class="btn-sm green" onclick="copyRoomId()" id="copyRoomBtn">📋 复制房间号</button>
+        <button class="btn-sm orange" onclick="exportData()">📤 导出数据</button>
+        <button class="btn-sm outline" onclick="importData()">📥 导入数据</button>
+        <div class="room-input" style="margin-left:auto;">
+            <input type="text" id="joinInput" placeholder="输入房间号切换/加入">
+            <button class="btn-sm primary" onclick="switchRoom()">切换</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Left Panel -->
+        <div>
+            <div class="card">
+                <div class="card-title" id="formTitle">记一笔</div>
+                <form id="expenseForm">
+                    <input type="hidden" id="editId" value="">
+                    <div class="form-group">
+                        <label>金额 (¥)</label>
+                        <input type="number" id="amount" step="0.01" min="0.01" placeholder="请输入消费金额" required>
+                    </div>
+                    <div class="form-group">
+                        <label>类别</label>
+                        <select id="category" required>
+                            <option value="">请选择类别</option>
+                            <option value="餐饮">🍜 餐饮</option>
+                            <option value="交通">🚗 交通</option>
+                            <option value="购物">🛒 购物</option>
+                            <option value="住房">🏠 住房</option>
+                            <option value="娱乐">🎮 娱乐</option>
+                            <option value="医疗">💊 医疗</option>
+                            <option value="教育">📚 教育</option>
+                            <option value="其他">📦 其他</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>日期</label>
+                        <input type="date" id="date" required>
+                    </div>
+                    <div class="form-group">
+                        <label>备注</label>
+                        <textarea id="note" placeholder="消费备注（可选）" rows="2"></textarea>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button type="submit" class="btn btn-primary" id="submitBtn">✅ 添加记录</button>
+                        <button type="button" class="btn btn-outline" id="cancelEditBtn" style="display:none;" onclick="cancelEdit()">取消</button>
+                    </div>
+                </form>
+                <div class="sync-status" id="syncStatus">💾 数据自动保存在浏览器中</div>
+            </div>
+
+            <div class="card" style="margin-top:16px;">
+                <div class="card-title">统计概览</div>
+                <div class="stats-row">
+                    <div class="stat-card"><div class="label">今日支出</div><div class="value" id="todayTotal">¥0</div></div>
+                    <div class="stat-card"><div class="label">本月支出</div><div class="value" id="monthTotal2">¥0</div></div>
+                    <div class="stat-card"><div class="label">本年支出</div><div class="value" id="yearTotal">¥0</div></div>
+                </div>
+                <div class="tip-box">
+                    💡 <b>如何多人共享？</b><br>
+                    ① 复制房间号发给朋友 → ② 朋友在右上角输入房间号点"切换" → ③ 定期点击"导出/导入"同步数据
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel -->
+        <div>
+            <div class="card">
+                <div class="card-title">📈 消费趋势</div>
+                <div class="tab-group">
+                    <button class="btn btn-sm btn-outline active" onclick="switchChartMode('day')" id="tabDay">按日</button>
+                    <button class="btn btn-sm btn-outline" onclick="switchChartMode('month')" id="tabMonth">按月</button>
+                    <button class="btn btn-sm btn-outline" onclick="switchChartMode('year')" id="tabYear">按年</button>
+                </div>
+                <div class="chart-wrapper"><canvas id="trendChart"></canvas></div>
+                <div id="chartSummary" style="text-align:center;margin-top:12px;color:var(--text-secondary);font-size:13px;"></div>
+            </div>
+
+            <div class="card" style="margin-top:16px;">
+                <div class="card-title">📋 消费记录 <span style="font-weight:400;color:var(--text-secondary);font-size:14px;" id="recordCount"></span></div>
+                <div class="record-list" id="recordList">
+                    <div class="no-data"><span class="icon">📭</span><p>还没有消费记录，开始记一笔吧！</p></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 纯本地存储，房间号做钥匙 ====================
+        const STORAGE_PREFIX = 'expense_room_';
+        const ROOM_KEY = 'expense_current_room';
+
+        let currentRoom = '123';  // 默认房间号
+        let cachedData = [];
+
+        function getStorageKey(room) {
+            return STORAGE_PREFIX + room;
+        }
+
+        function loadData(room) {
+            try {
+                const raw = localStorage.getItem(getStorageKey(room));
+                return raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveData(room, data) {
+            try {
+                localStorage.setItem(getStorageKey(room), JSON.stringify(data));
+                return true;
+            } catch (e) {
+                alert('存储空间不足！请尝试导出数据后清理旧数据。');
+                return false;
+            }
+        }
+
+        function generateId() {
+            return 'e' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        }
+
+        // ==================== 房间操作 ====================
+        function switchRoom() {
+            const input = document.getElementById('joinInput').value.trim();
+            if (!input) return alert('请输入房间号');
+            if (!/^[a-zA-Z0-9\u4e00-\u9fa5_-]{1,30}$/.test(input)) {
+                return alert('房间号只能包含字母、数字、中文、下划线和短横线，长度1-30位');
+            }
+
+            currentRoom = input;
+            localStorage.setItem(ROOM_KEY, currentRoom);
+            cachedData = loadData(currentRoom);
+            updateRoomUI();
+            renderAll();
+            document.getElementById('joinInput').value = '';
+            document.getElementById('syncStatus').textContent = '✅ 已切换到房间「' + currentRoom + '」（' + cachedData.length + '条记录）';
+        }
+
+        function updateRoomUI() {
+            document.getElementById('roomTag').textContent = currentRoom;
+        }
+
+        function copyRoomId() {
+            navigator.clipboard.writeText(currentRoom).then(() => {
+                alert('房间号「' + currentRoom + '」已复制！发给朋友，对方输入后点"切换"即可看到同一房间。\n\n💡 定期点击"导出/导入"同步数据。');
+            }).catch(() => {
+                prompt('请手动复制房间号：', currentRoom);
+            });
+        }
+
+        // ==================== 导出/导入 (共享核心) ====================
+        function exportData() {
+            const data = loadData(currentRoom);
+            const blob = new Blob([JSON.stringify({
+                room: currentRoom,
+                data: data,
+                exportedAt: new Date().toISOString()
+            }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = '记账数据_' + currentRoom + '_' + new Date().toISOString().slice(0, 10) + '.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            document.getElementById('syncStatus').textContent = '📤 已导出「' + currentRoom + '」的数据（' + data.length + '条），发给朋友后对方可导入';
+        }
+
+        function importData() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json';
+            input.onchange = async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                try {
+                    const text = await file.text();
+                    const json = JSON.parse(text);
+
+                    if (!json.data || !Array.isArray(json.data)) {
+                        return alert('文件格式不正确，请选择导出的记账数据文件');
+                    }
+
+                    const room = json.room || currentRoom;
+                    const existing = loadData(room);
+
+                    // 合并数据：以ID去重，新数据优先
+                    const merged = [...existing];
+                    const existingIds = new Set(existing.map(r => r.id));
+                    let newCount = 0;
+                    json.data.forEach(r => {
+                        if (!r.id) r.id = generateId();
+                        if (!existingIds.has(r.id)) {
+                            merged.push(r);
+                            existingIds.add(r.id);
+                            newCount++;
+                        }
+                    });
+
+                    if (newCount === 0 && json.data.length === existing.length) {
+                        alert('数据没有变化，无需导入。');
+                        return;
+                    }
+
+                    if (!confirm('即将导入「' + room + '」的数据：\n' +
+                        '已有 ' + existing.length + ' 条记录\n' +
+                        '导入 ' + json.data.length + ' 条记录\n' +
+                        '新增 ' + newCount + ' 条（ID重复的自动跳过）\n\n确认导入？')) return;
+
+                    saveData(room, merged);
+                    alert('导入成功！新增 ' + newCount + ' 条记录');
+
+                    // 切换到导入的房间
+                    currentRoom = room;
+                    localStorage.setItem(ROOM_KEY, currentRoom);
+                    cachedData = merged;
+                    updateRoomUI();
+                    renderAll();
+                    document.getElementById('syncStatus').textContent = '📥 导入完成，房间「' + room + '」共 ' + merged.length + ' 条记录';
+                } catch (e) {
+                    alert('文件读取失败，请确认是有效的JSON文件');
+                }
+            };
+            input.click();
+        }
+
+        // ==================== 数据操作 ====================
+        function addRecord(record) {
+            cachedData.push(record);
+            saveData(currentRoom, cachedData);
+        }
+
+        function updateRecord(id, updated) {
+            const idx = cachedData.findIndex(r => r.id === id);
+            if (idx !== -1) {
+                cachedData[idx] = { ...cachedData[idx], ...updated };
+                saveData(currentRoom, cachedData);
+            }
+        }
+
+        function deleteRecord(id) {
+            cachedData = cachedData.filter(r => r.id !== id);
+            saveData(currentRoom, cachedData);
+        }
+
+        // ==================== 初始化 ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('expenseForm').addEventListener('submit', handleFormSubmit);
+
+            // 加载上次的房间
+            const saved = localStorage.getItem(ROOM_KEY);
+            if (saved) currentRoom = saved;
+            cachedData = loadData(currentRoom);
+
+            updateRoomUI();
+            renderAll();
+            document.getElementById('syncStatus').textContent = '💾 房间「' + currentRoom + '」，数据自动保存';
+        });
+
+        // ==================== 表单处理 ====================
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const editId = document.getElementById('editId').value;
+            const amount = parseFloat(document.getElementById('amount').value);
+            const category = document.getElementById('category').value;
+            const date = document.getElementById('date').value;
+            const note = document.getElementById('note').value.trim();
+
+            if (!amount || amount <= 0) return alert('请输入有效的金额');
+            if (!category) return alert('请选择消费类别');
+            if (!date) return alert('请选择日期');
+
+            const record = { amount, category, date, note: note || category };
+
+            if (editId) {
+                updateRecord(editId, record);
+            } else {
+                record.id = generateId();
+                addRecord(record);
+            }
+
+            resetForm();
+            renderAll();
+            document.getElementById('syncStatus').textContent = '✅ 已保存（房间「' + currentRoom + '」，共 ' + cachedData.length + ' 条）';
+        }
+
+        function editRecord(id) {
+            const record = cachedData.find(r => r.id === id);
+            if (!record) return;
+
+            document.getElementById('editId').value = record.id;
+            document.getElementById('amount').value = record.amount;
+            document.getElementById('category').value = record.category;
+            document.getElementById('date').value = record.date;
+            document.getElementById('note').value = record.note || '';
+
+            document.getElementById('formTitle').textContent = '✏️ 编辑记录';
+            document.getElementById('submitBtn').textContent = '💾 保存修改';
+            document.getElementById('submitBtn').style.background = '#67c23a';
+            document.getElementById('cancelEditBtn').style.display = '';
+            document.querySelector('.card').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function cancelEdit() { resetForm(); }
+
+        function resetForm() {
+            document.getElementById('editId').value = '';
+            document.getElementById('amount').value = '';
+            document.getElementById('category').value = '';
+            document.getElementById('date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('note').value = '';
+            document.getElementById('formTitle').textContent = '记一笔';
+            document.getElementById('submitBtn').textContent = '✅ 添加记录';
+            document.getElementById('submitBtn').style.background = '';
+            document.getElementById('cancelEditBtn').style.display = 'none';
+        }
+
+        function confirmDelete(id) {
+            if (!confirm('确定要删除这条记录吗？')) return;
+            deleteRecord(id);
+            if (document.getElementById('editId').value === id) resetForm();
+            renderAll();
+            document.getElementById('syncStatus').textContent = '🗑️ 已删除（房间「' + currentRoom + '」，共 ' + cachedData.length + ' 条）';
+        }
+
+        // ==================== 图表 ====================
+        let currentChartMode = 'day';
+        let trendChart = null;
+
+        function getAggregatedData(mode) {
+            const aggregated = {};
+            cachedData.forEach(r => {
+                const d = new Date(r.date + 'T00:00:00');
+                let key;
+                if (mode === 'day') key = r.date;
+                else if (mode === 'month') key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+                else key = `${d.getFullYear()}`;
+                aggregated[key] = (aggregated[key] || 0) + r.amount;
+            });
+            const sortedKeys = Object.keys(aggregated).sort();
+            const result = {};
+            sortedKeys.forEach(k => { result[k] = aggregated[k]; });
+            return result;
+        }
+
+        function renderChart() {
+            const aggregated = getAggregatedData(currentChartMode);
+            const labels = Object.keys(aggregated);
+            const values = Object.values(aggregated);
+            const ctx = document.getElementById('trendChart').getContext('2d');
+            if (trendChart) trendChart.destroy();
+
+            const displayLabels = labels.map(l => {
+                if (currentChartMode === 'day') { const p = l.split('-'); return p[1]+'/'+p[2]; }
+                else if (currentChartMode === 'month') { const p = l.split('-'); return p[0]+'年'+p[1]+'月'; }
+                else return l + '年';
+            });
+
+            const gradient = ctx.createLinearGradient(0, 0, 0, 320);
+            gradient.addColorStop(0, 'rgba(79,110,247,0.25)');
+            gradient.addColorStop(0.5, 'rgba(79,110,247,0.06)');
+            gradient.addColorStop(1, 'rgba(79,110,247,0)');
+
+            trendChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: displayLabels,
+                    datasets: [{
+                        label: currentChartMode==='day'?'每日支出':currentChartMode==='month'?'每月支出':'每年支出',
+                        data: values, borderColor: '#4f6ef7', backgroundColor: gradient,
+                        fill: true, tension: 0.4, pointRadius: 4, pointHoverRadius: 7,
+                        pointBackgroundColor: '#4f6ef7', pointBorderColor: '#fff',
+                        pointBorderWidth: 2, borderWidth: 2.5,
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(48,49,51,0.9)',
+                            titleFont: { size: 14 }, bodyFont: { size: 16, weight: 'bold' },
+                            padding: 12, cornerRadius: 8,
+                            callbacks: { label: ctx => '¥' + ctx.parsed.y.toFixed(2) }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 11 }, maxRotation: 45, color: '#909399' } },
+                        y: { beginAtZero: true, grid: { color: '#f0f0f0' }, ticks: { font: { size: 11 }, color: '#909399', callback: v => '¥'+v } }
+                    }
+                }
+            });
+
+            const total = values.reduce((s, v) => s + v, 0);
+            const avg = values.length > 0 ? total / values.length : 0;
+            document.getElementById('chartSummary').textContent =
+                `共 ${values.length} 个${currentChartMode==='day'?'天':currentChartMode==='month'?'月':'年'} | 合计 ¥${total.toFixed(2)} | 平均 ¥${avg.toFixed(2)}`;
+        }
+
+        function switchChartMode(mode) {
+            currentChartMode = mode;
+            document.querySelectorAll('.tab-group .btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab'+mode.charAt(0).toUpperCase()+mode.slice(1)).classList.add('active');
+            renderChart();
+        }
+
+        // ==================== 渲染 ====================
+        function renderRecordList() {
+            const listEl = document.getElementById('recordList');
+            if (cachedData.length === 0) {
+                listEl.innerHTML = `<div class="no-data"><span class="icon">📭</span><p>还没有消费记录，开始记一笔吧！</p></div>`;
+                document.getElementById('recordCount').textContent = '';
+                return;
+            }
+            const sorted = [...cachedData].sort((a, b) => b.date.localeCompare(a.date) || (b.id||'').localeCompare(a.id||''));
+            const icons = { '餐饮':'🍜','交通':'🚗','购物':'🛒','住房':'🏠','娱乐':'🎮','医疗':'💊','教育':'📚','其他':'📦' };
+            listEl.innerHTML = sorted.map(r => `
+                <div class="record-item">
+                    <div class="record-left">
+                        <div class="record-category cat-${r.category}">${icons[r.category]||'📦'}</div>
+                        <div class="record-info">
+                            <div class="desc">${r.note||r.category}</div>
+                            <div class="meta">${r.date} · ${r.category}</div>
+                        </div>
+                    </div>
+                    <div class="record-amount">-¥${r.amount.toFixed(2)}</div>
+                    <div class="record-actions">
+                        <button class="btn btn-sm btn-outline" onclick="editRecord('${r.id}')" title="编辑">✏️</button>
+                        <button class="btn btn-sm btn-danger" onclick="confirmDelete('${r.id}')" title="删除">🗑️</button>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('recordCount').textContent = `(${cachedData.length}条)`;
+        }
+
+        function renderStats() {
+            const today = new Date().toISOString().split('T')[0];
+            const now = new Date();
+            const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+            const thisYear = `${now.getFullYear()}`;
+            let tt=0, mt=0, yt=0;
+            cachedData.forEach(r => {
+                if (r.date===today) tt+=r.amount;
+                if (r.date.startsWith(thisMonth)) mt+=r.amount;
+                if (r.date.startsWith(thisYear)) yt+=r.amount;
+            });
+            document.getElementById('todayTotal').textContent = '¥'+tt.toFixed(2);
+            document.getElementById('monthTotal2').textContent = '¥'+mt.toFixed(2);
+            document.getElementById('monthTotal').textContent = '¥'+mt.toFixed(2);
+            document.getElementById('yearTotal').textContent = '¥'+yt.toFixed(2);
+        }
+
+        function renderAll() {
+            renderStats();
+            renderRecordList();
+            renderChart();
+        }
+    </script>
+</body>
+</html>
